@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.2] - 2026-11-27
+
+- Group Magpie providers under a titled section in the model picker; show all other providers under Local.
+
 ## [0.1.1] - 2026-11-03
 
 - Publish automatically on every push to `main` when the version is new, using npm trusted publishing with provenance.

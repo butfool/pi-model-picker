@@ -26,6 +26,18 @@ type SavedDefaults = {
 
 const modelRef = (model: PickerModel): string => `${model.provider}/${model.id}`;
 
+const MAGPIE_PROVIDERS = new Set(["magpie", "minimax-cn", "owner", "ownerx"]);
+type ProviderSection = { title: string; providers: string[] };
+
+const groupProviders = (providers: string[]): ProviderSection[] => {
+  const magpie = providers.filter((provider) => MAGPIE_PROVIDERS.has(provider));
+  const local = providers.filter((provider) => !MAGPIE_PROVIDERS.has(provider));
+  return [
+    ...(magpie.length > 0 ? [{ title: "Magpie", providers: magpie }] : []),
+    ...(local.length > 0 ? [{ title: "Local", providers: local }] : []),
+  ];
+};
+
 /** Marker column width: session model, global default, and project default, separated by spaces. */
 const MARKER_WIDTH = 5;
 
@@ -51,6 +63,8 @@ class ModelPicker {
   private modelIndex = 0;
   private column: "provider" | "model" = "provider";
   private readonly requiredRows: number;
+  private readonly providerSections: ProviderSection[];
+  private readonly providerRows: Array<{ title?: string; provider?: string }>;
 
   constructor(
     private readonly byProvider: Map<string, PickerModel[]>,
@@ -63,6 +77,11 @@ class ModelPicker {
     private readonly onSave: (model: PickerModel, scope: SaveScope) => void,
     private readonly onCancel: () => void,
   ) {
+    this.providerSections = groupProviders(providers);
+    this.providerRows = this.providerSections.flatMap((section) => [
+      { title: section.title },
+      ...section.providers.map((provider) => ({ provider })),
+    ]);
     this.providerIndex = Math.max(0, providers.indexOf(current?.provider ?? ""));
     const currentIndex = this.models.findIndex((model) => model.id === current?.id);
     this.modelIndex = Math.max(0, currentIndex);
@@ -73,7 +92,7 @@ class ModelPicker {
   private measureRows(): number {
     const modelCounts = this.providers.map((provider) => (this.byProvider.get(provider) ?? []).length);
     const inspectorCounts = [...this.byProvider.values()].flat().map((model) => this.details(model, 40).length);
-    return Math.max(12, this.providers.length, ...modelCounts, ...inspectorCounts);
+    return Math.max(12, this.providerRows.length, ...modelCounts, ...inspectorCounts);
   }
 
   /** Table body height: the tallest content, clamped to the terminal so a resize still fits. */
@@ -279,9 +298,16 @@ class ModelPicker {
       return this.fit(`  ${content}`, columnWidth);
     };
 
-    const providerLines = this.providers.map((provider, index) =>
-      this.item(provider, this.column === "provider" && index === this.providerIndex, provider === this.current?.provider ? "●" : "", providerWidth),
-    );
+    let providerIndex = 0;
+    const providerLines = this.providerRows.map((row) => {
+      if (row.title !== undefined) {
+        return this.fit(`  ${this.theme.fg("muted", this.theme.bold(row.title))}`, providerWidth);
+      }
+      const provider = row.provider!;
+      const line = this.item(provider, this.column === "provider" && providerIndex === this.providerIndex, provider === this.current?.provider ? "●" : "", providerWidth);
+      providerIndex++;
+      return line;
+    });
     const modelLines = this.models.map((model, index) =>
       this.item(model.name, this.column === "model" && index === this.modelIndex, this.markers(model), modelWidth, this.levelTag(model)),
     );

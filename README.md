@@ -9,11 +9,12 @@ A three-pane model picker for the [Pi coding agent](https://pi.dev). Pick a prov
 ├──────────────────┬──────────────────────────────┬──────────────────────────────────┤
 │  PROVIDERS  5    │  MODELS  7                   │  INSPECTOR                       │
 ├──────────────────┼──────────────────────────────┼──────────────────────────────────┤
-│  iwhale          │  DeepSeek Flash [max] ◆      │  GPT-5.6-Terra                   │
-│› iwhalex ●       │  GPT-5.6-Sol                 │  i-gpt-5.6-terra                 │
-│  minimax-cn      │  GPT-5.6-Terra [medium] ●    │  ● CURRENT SESSION MODEL         │
-│  owner           │  GPT-6-Astra                 │                                  │
-│  ownerx          │  GPT-6-Luna [medium]         │  CAPACITY                        │
+│  Magpie          │  DeepSeek Flash [max] ◆      │  GPT-5.6-Terra                   │
+│  minimax-cn      │  GPT-5.6-Sol                 │  i-gpt-5.6-terra                 │
+│  owner           │  GPT-5.6-Terra [medium] ●    │  ● CURRENT SESSION MODEL         │
+│  ownerx          │  GPT-6-Astra                 │                                  │
+│  Local           │  GPT-6-Luna [medium]         │  CAPACITY                        │
+│  iwhale          │  GPT-6-Sol                   │  Context        1.1M tokens      │
 │                  │  GPT-6-Sol                   │  Context        1.1M tokens      │
 │                  │  GPT-6.1-Sol                 │  Max output     128K tokens      │
 │                  │                              │                                  │
@@ -52,7 +53,7 @@ pi install npm:@butcool/pi-model-picker -l
 
 ## Usage
 
-Open the picker with `/model-ui` or `Ctrl+Shift+M`.
+Open the picker with `/model-ui` or `Ctrl+Shift+M`. The provider pane groups `magpie`, `minimax-cn`, `owner`, and `ownerx` under **Magpie**; other providers appear under **Local**. The section titles are non-selectable labels.
 
 | Key | Action |
 |---|---|
