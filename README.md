@@ -53,7 +53,7 @@ pi install npm:@butcool/pi-model-picker -l
 
 ## Usage
 
-Open the picker with `/model-ui` or `Ctrl+Shift+M`. The provider pane groups `magpie`, `minimax-cn`, `owner`, and `ownerx` under **Magpie**; other providers appear under **Local**. The section titles are non-selectable labels.
+Open the picker with `/model-ui` or `Ctrl+Shift+M`. The provider pane groups the `magpie` provider under **Magpie**; all other providers appear under **Local**. When `magpie` is available, its source groups appear as selectable entries under **Magpie** (for example, **Cursor**, **Router**, **MiniMax (China)**, and **Volcengine Ark**); other providers appear under **Local**. Without a `magpie` provider, the picker shows the provider list without section titles.
 
 | Key | Action |
 |---|---|

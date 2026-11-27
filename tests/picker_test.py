@@ -41,6 +41,13 @@ MODELS = [
     },
 ]
 
+MAGPIE_MODELS = [
+    {"id": "cursor", "name": "Auto · Cursor", "reasoning": False},
+    {"id": "smart", "name": "Smart · routing group", "reasoning": False},
+    {"id": "minimax", "name": "MiniMax-M3 · MiniMax (China)", "reasoning": False},
+    {"id": "free", "name": "Beam Free · OpenCode Zen Free", "reasoning": False},
+]
+
 CASES = [
     {
         "name": "configured level renders in the list and as a slider",
@@ -60,6 +67,37 @@ CASES = [
         "expected": ["Clamped [high]", "THINKING  high", "(configured medium)"],
         "forbidden": [],
     },
+    {
+        "name": "Magpie Cursor group renders its models",
+        "model": "magpie/cursor",
+        "expected": ["MAGPIE", "Cursor", "Auto · Cursor"],
+        "forbidden": ["MiniMax-M3", "Beam Free"],
+    },
+    {
+        "name": "Magpie MiniMax group renders its models",
+        "model": "magpie/minimax",
+        "expected": ["MAGPIE", "MiniMax (China)", "MiniMax-M3"],
+        "forbidden": ["Auto · Cursor", "Beam Free"],
+    },
+    {
+        "name": "Magpie OpenCode group renders its models",
+        "model": "magpie/free",
+        "expected": ["MAGPIE", "OpenCode Zen Free", "Beam Free"],
+        "forbidden": ["Auto · Cursor", "MiniMax-M3"],
+    },
+    {
+        "name": "Magpie routing group displays Router first",
+        "model": "magpie/smart",
+        "expected": ["MAGPIE", "Router", "Smart · routing group"],
+        "forbidden": [],
+    },
+    {
+        "name": "without Magpie provider, sections are omitted",
+        "model": "probe/reasoned",
+        "include_magpie": False,
+        "expected": ["probe", "PROVIDERS  2"],
+        "forbidden": ["Magpie", "Local"],
+    },
 ]
 
 
@@ -67,19 +105,26 @@ def strip_ansi(text: str) -> str:
     return ANSI.sub("", text)
 
 
-def write_agent(agent_dir: Path) -> None:
+def write_agent(agent_dir: Path, include_magpie: bool = True) -> None:
     agent_dir.mkdir(parents=True, exist_ok=True)
-    models = {
-        "providers": {
-            "probe": {
-                "name": "Probe",
-                "baseUrl": "http://127.0.0.1:9/v1",
-                "api": "openai-completions",
-                "apiKey": "probe-key",
-                "models": MODELS,
-            }
+    providers = {
+        "probe": {
+            "name": "Probe",
+            "baseUrl": "http://127.0.0.1:9/v1",
+            "api": "openai-completions",
+            "apiKey": "probe-key",
+            "models": MODELS,
         }
     }
+    if include_magpie:
+        providers["magpie"] = {
+            "name": "Magpie",
+            "baseUrl": "http://127.0.0.1:9/v1",
+            "api": "openai-completions",
+            "apiKey": "magpie-key",
+            "models": MAGPIE_MODELS,
+        }
+    models = {"providers": providers}
     settings = {
         "quietStartup": True,
         "defaultProvider": "probe",
@@ -166,6 +211,7 @@ def main() -> int:
 
         failures = 0
         for case in CASES:
+            write_agent(agent_dir, case.get("include_magpie", True))
             text = run_picker(agent_dir, work_dir, case["model"])
             problems = [f"missing {item!r}" for item in case["expected"] if item not in text]
             problems += [f"unexpected {item!r}" for item in case["forbidden"] if item in text]

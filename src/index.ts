@@ -26,16 +26,25 @@ type SavedDefaults = {
 
 const modelRef = (model: PickerModel): string => `${model.provider}/${model.id}`;
 
-const MAGPIE_PROVIDERS = new Set(["magpie", "minimax-cn", "owner", "ownerx"]);
-type ProviderSection = { title: string; providers: string[] };
+const MAGPIE_PROVIDERS = new Set(["magpie"]);
+type ProviderEntry = { key: string; label: string; models: PickerModel[] };
 
-const groupProviders = (providers: string[]): ProviderSection[] => {
-  const magpie = providers.filter((provider) => MAGPIE_PROVIDERS.has(provider));
-  const local = providers.filter((provider) => !MAGPIE_PROVIDERS.has(provider));
-  return [
-    ...(magpie.length > 0 ? [{ title: "Magpie", providers: magpie }] : []),
-    ...(local.length > 0 ? [{ title: "Local", providers: local }] : []),
-  ];
+const MAGPIE_SOURCES = new Set([
+  "Cursor",
+  "iKunCode",
+  "MiniMax (China)",
+  "OpenCode Zen Free",
+  "Sidrune AI",
+  "Volcengine Ark",
+]);
+
+const modelSource = (model: PickerModel): string => {
+  const separator = model.name.lastIndexOf(" · ");
+  if (separator >= 0) {
+    const source = model.name.slice(separator + 3);
+    return source === "routing group" ? "Router" : source;
+  }
+  return MAGPIE_SOURCES.has(model.name) ? model.name : "Other";
 };
 
 /** Marker column width: session model, global default, and project default, separated by spaces. */
@@ -63,12 +72,12 @@ class ModelPicker {
   private modelIndex = 0;
   private column: "provider" | "model" = "provider";
   private readonly requiredRows: number;
-  private readonly providerSections: ProviderSection[];
-  private readonly providerRows: Array<{ title?: string; provider?: string }>;
+  private readonly providerRows: Array<{ title?: string; entry?: ProviderEntry; spacer?: boolean }>;
+  private readonly entries: ProviderEntry[];
 
   constructor(
     private readonly byProvider: Map<string, PickerModel[]>,
-    private readonly providers: string[],
+    providers: string[],
     private readonly current: PickerModel | undefined,
     private readonly defaults: SavedDefaults,
     private readonly terminalRows: () => number,
@@ -77,20 +86,44 @@ class ModelPicker {
     private readonly onSave: (model: PickerModel, scope: SaveScope) => void,
     private readonly onCancel: () => void,
   ) {
-    this.providerSections = groupProviders(providers);
-    this.providerRows = this.providerSections.flatMap((section) => [
-      { title: section.title },
-      ...section.providers.map((provider) => ({ provider })),
-    ]);
-    this.providerIndex = Math.max(0, providers.indexOf(current?.provider ?? ""));
-    const currentIndex = this.models.findIndex((model) => model.id === current?.id);
+    const localEntries = providers.filter((provider) => !MAGPIE_PROVIDERS.has(provider)).map((provider) => ({
+      key: provider,
+      label: provider,
+      models: byProvider.get(provider) ?? [],
+    }));
+    const magpieModels = byProvider.get("magpie") ?? [];
+    const sourceGroups = new Map<string, PickerModel[]>();
+    for (const model of magpieModels) {
+      const source = modelSource(model);
+      const group = sourceGroups.get(source) ?? [];
+      group.push(model);
+      sourceGroups.set(source, group);
+    }
+    const magpieEntries = [...sourceGroups]
+      .map(([source, sourceModels]) => ({
+        key: `magpie/${source}`,
+        label: source,
+        models: sourceModels,
+      }))
+      .sort((a, b) => Number(b.label === "Router") - Number(a.label === "Router"));
+    this.entries = [...magpieEntries, ...localEntries];
+    this.providerRows = magpieModels.length
+      ? [
+          { title: "Magpie" },
+          ...magpieEntries.map((entry) => ({ entry })),
+          ...(localEntries.length ? [{ spacer: true }, { title: "Local" }, ...localEntries.map((entry) => ({ entry }))] : []),
+        ]
+      : localEntries.map((entry) => ({ entry }));
+    const currentEntry = this.entries.findIndex((entry) => entry.models.some((model) => model.provider === current?.provider && model.id === current.id));
+    this.providerIndex = Math.max(0, currentEntry);
+    const currentIndex = this.models.findIndex((model) => model.provider === current?.provider && model.id === current.id);
     this.modelIndex = Math.max(0, currentIndex);
     this.requiredRows = this.measureRows();
   }
 
   /** Tallest content the table body must hold, so the box keeps one height while navigating. */
   private measureRows(): number {
-    const modelCounts = this.providers.map((provider) => (this.byProvider.get(provider) ?? []).length);
+    const modelCounts = this.entries.map((entry) => entry.models.length);
     const inspectorCounts = [...this.byProvider.values()].flat().map((model) => this.details(model, 40).length);
     return Math.max(12, this.providerRows.length, ...modelCounts, ...inspectorCounts);
   }
@@ -100,17 +133,29 @@ class ModelPicker {
     return Math.min(this.requiredRows, Math.max(12, this.terminalRows() - CHROME_ROWS));
   }
 
+  private get entry(): ProviderEntry | undefined {
+    return this.entries[this.providerIndex];
+  }
+
   private get provider(): string {
-    return this.providers[this.providerIndex] ?? "";
+    return this.entry?.key ?? "";
   }
 
   private get models(): PickerModel[] {
-    return this.byProvider.get(this.provider) ?? [];
+    return this.entry?.models ?? [];
   }
 
   private get selected(): PickerModel | undefined {
     return this.models[this.modelIndex];
   }
+
+  private get modelRowLines(): string[] {
+    return this.models.map((model, index) =>
+      this.item(model.name, this.column === "model" && index === this.modelIndex, this.markers(model), this.modelColumnWidth, this.levelTag(model)),
+    );
+  }
+
+  private modelColumnWidth = 25;
 
   private markers(model: PickerModel): string {
     const ref = modelRef(model);
@@ -141,7 +186,7 @@ class ModelPicker {
     }
     if (matchesKey(data, Key.up)) {
       if (this.column === "provider") {
-        this.providerIndex = (this.providerIndex - 1 + this.providers.length) % this.providers.length;
+        this.providerIndex = (this.providerIndex - 1 + this.entries.length) % this.entries.length;
         this.modelIndex = 0;
       } else if (this.models.length > 0) {
         this.modelIndex = (this.modelIndex - 1 + this.models.length) % this.models.length;
@@ -150,7 +195,7 @@ class ModelPicker {
     }
     if (matchesKey(data, Key.down)) {
       if (this.column === "provider") {
-        this.providerIndex = (this.providerIndex + 1) % this.providers.length;
+        this.providerIndex = (this.providerIndex + 1) % this.entries.length;
         this.modelIndex = 0;
       } else if (this.models.length > 0) {
         this.modelIndex = (this.modelIndex + 1) % this.models.length;
@@ -290,6 +335,7 @@ class ModelPicker {
     const providerWidth = Math.max(16, Math.floor(innerWidth * 0.21));
     const modelWidth = Math.max(25, Math.floor(innerWidth * 0.35));
     const detailWidth = Math.max(16, innerWidth - providerWidth - modelWidth - 2);
+    this.modelColumnWidth = modelWidth;
     const divider = this.theme.fg("border", "│");
     const header = (label: string, column: "provider" | "model", columnWidth: number, count?: number) => {
       const focused = this.column === column;
@@ -301,16 +347,23 @@ class ModelPicker {
     let providerIndex = 0;
     const providerLines = this.providerRows.map((row) => {
       if (row.title !== undefined) {
-        return this.fit(`  ${this.theme.fg("muted", this.theme.bold(row.title))}`, providerWidth);
+        const magpie = row.title === "Magpie";
+        const foreground = magpie ? "\u001b[38;2;20;83;45m" : "\u001b[38;2;113;63;18m";
+        const background = magpie ? "\u001b[48;2;217;242;223m" : "\u001b[48;2;255;242;204m";
+        const label = `${foreground}\u001b[1m${row.title.toUpperCase()}\u001b[22m\u001b[39m`;
+        const padding = Math.max(0, providerWidth - visibleWidth(label));
+        const left = Math.floor(padding / 2);
+        const centered = `${" ".repeat(left)}${label}${" ".repeat(padding - left)}`;
+        return `${background}${centered}\u001b[49m`;
       }
-      const provider = row.provider!;
-      const line = this.item(provider, this.column === "provider" && providerIndex === this.providerIndex, provider === this.current?.provider ? "●" : "", providerWidth);
+      if (row.spacer) return " ".repeat(providerWidth);
+      const entry = row.entry!;
+      const current = entry.models.some((model) => model.provider === this.current?.provider && model.id === this.current.id);
+      const line = this.item(entry.label, this.column === "provider" && providerIndex === this.providerIndex, current ? "●" : "", providerWidth);
       providerIndex++;
       return line;
     });
-    const modelLines = this.models.map((model, index) =>
-      this.item(model.name, this.column === "model" && index === this.modelIndex, this.markers(model), modelWidth, this.levelTag(model)),
-    );
+    const modelLines = this.modelRowLines;
     const rows = this.bodyRows;
     const detailLines = this.details(this.selected, detailWidth).slice(0, rows);
     const selectedLabel = this.selected ? `${this.selected.provider} / ${this.selected.id}` : "No selection";
@@ -324,7 +377,7 @@ class ModelPicker {
       statusLine("◆", "warning", "Global default", this.defaults.global ?? "none"),
       statusLine("▲", "warning", "Project default", this.defaults.project ?? "none"),
       this.theme.fg("border", `├${"─".repeat(providerWidth)}┬${"─".repeat(modelWidth)}┬${"─".repeat(detailWidth)}┤`),
-      `│${header("PROVIDERS", "provider", providerWidth, this.providers.length)}${divider}${header("MODELS", "model", modelWidth, this.models.length)}${divider}${this.fit(`  ${this.theme.fg("muted", "INSPECTOR")}`, detailWidth)}│`,
+      `│${header("PROVIDERS", "provider", providerWidth, this.entries.length)}${divider}${header("MODELS", "model", modelWidth, this.models.length)}${divider}${this.fit(`  ${this.theme.fg("muted", "INSPECTOR")}`, detailWidth)}│`,
       this.theme.fg("border", `├${"─".repeat(providerWidth)}┼${"─".repeat(modelWidth)}┼${"─".repeat(detailWidth)}┤`),
     ];
 

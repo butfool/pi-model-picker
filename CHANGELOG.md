@@ -1,8 +1,13 @@
 # Changelog
 
+## [0.1.3] - 2026-11-27
+
+- Group Magpie model sources as selectable provider entries, pin Router first, and visually distinguish Magpie and Local sections.
+- Keep the provider list flat when Magpie is unavailable.
+
 ## [0.1.2] - 2026-11-27
 
-- Group Magpie providers under a titled section in the model picker; show all other providers under Local.
+- Show Magpie model sources as selectable entries under Magpie; show other providers under Local only when Magpie is available.
 
 ## [0.1.1] - 2026-11-03
 
